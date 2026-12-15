@@ -1,0 +1,12 @@
+const load = require('./load');
+const fs = require('fs');
+const eras = fs.readdirSync(__dirname + '/../js/data').filter(f => /^(era\d+|extras)\.js$/.test(f)).sort().map(f => 'js/data/' + f);
+const ctx = load(['js/data/categories.js', ...eras, 'js/core/db.js']);
+const db = ctx.EG.buildDB(ctx.EG.DATA);
+console.log(db.errors.join('\n') || 'sem erros');
+const cats = {}; db.list.forEach(e => cats[e.cat] = (cats[e.cat] || 0) + 1);
+const byEra = {}; db.list.forEach(e => byEra[e.era] = (byEra[e.era] || 0) + 1);
+const rar = {}; db.list.forEach(e => rar[e.rarity] = (rar[e.rarity] || 0) + 1);
+const terminal = db.list.filter(e => !db.usedIn[e.id]).length;
+console.log('elementos', db.list.length, 'receitas', Object.keys(db.pairs).length, 'terminais', terminal);
+console.log(JSON.stringify(byEra), JSON.stringify(rar)); console.log(JSON.stringify(cats));
