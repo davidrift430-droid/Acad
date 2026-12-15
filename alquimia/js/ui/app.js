@@ -116,6 +116,8 @@
     },
     refreshAll: function () { App.applyPrefs(); EG.Inventory.render(); renderHUD(); renderChallenge(); },
     exportSave: function () {
+      var name = 'elemental-god-progresso-' + EG.today() + '.json';
+      if (window.AndroidBridge && AndroidBridge.saveFile) { var okA = AndroidBridge.saveFile(name, EG.Save.exportText(game)); UI.toast(okA ? 'Progresso salvo em Downloads: ' + name : 'Não foi possível salvar o arquivo.', { icon: okA ? '⬇️' : '⚠️' }); return; }
       var txt = EG.Save.exportText(game), blob = new Blob([txt], { type: 'application/json' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'elemental-god-progresso-' + EG.today() + '.json';
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);

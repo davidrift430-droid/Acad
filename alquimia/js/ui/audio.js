@@ -10,6 +10,7 @@
     if (ctx) return ctx;
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     ctx = new AC();
+    document.addEventListener('visibilitychange', function () { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
     master = ctx.createGain(); master.connect(ctx.destination);
     musicBus = ctx.createGain(); sfxBus = ctx.createGain();
     var rev = reverb(), wet = ctx.createGain(); wet.gain.value = .6;
