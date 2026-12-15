@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a1f">
+<meta name="description" content="Elemental God — combine os quatro elementos e descubra mais de mil maravilhas, da primeira gota de água ao próprio universo.">
+<title>Elemental God</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="loading">
+  <header class="topbar">
+    <div class="brand" title="Elemental God">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs>
+    <radialGradient id="lg-g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3a2a7a"/><stop offset="1" stop-color="#0b0a1f"/></radialGradient>
+    <linearGradient id="lg-au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#f5c451"/><stop offset="1" stop-color="#c98a1c"/></linearGradient>
+  </defs>
+  <g id="logo">
+    <circle cx="32" cy="32" r="31" fill="url(#lg-g)"/>
+    <circle cx="32" cy="32" r="26" fill="none" stroke="url(#lg-au)" stroke-width="1.6"/>
+    <circle cx="32" cy="32" r="21" fill="none" stroke="url(#lg-au)" stroke-width=".8" stroke-dasharray="2 3"/>
+    <path d="M32 11 L50 42 H14 Z" fill="none" stroke="url(#lg-au)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M32 53 L14 22 H50 Z" fill="none" stroke="url(#lg-au)" stroke-width="2" stroke-linejoin="round" opacity=".85"/>
+    <circle cx="32" cy="32" r="5.5" fill="url(#lg-au)"/>
+    <circle cx="32" cy="6" r="2.4" fill="#ff7a3d"/><circle cx="58" cy="32" r="2.4" fill="#9fd8f2"/>
+    <circle cx="32" cy="58" r="2.4" fill="#b08a5a"/><circle cx="6" cy="32" r="2.4" fill="#3fa7f0"/>
+  </g>
+</svg>
+      <div class="brand-text"><b>ELEMENTAL</b><span>GOD</span></div>
+    </div>
+    <div class="hud">
+      <button class="era-badge" id="eraBadge" data-open="eras" title="Eras"></button>
+      <div class="progress-chip" title="Elementos descobertos">
+        <div class="pc-top"><span id="countLabel">4 / 1009</span><span id="pctLabel">0%</span></div>
+        <div class="bar"><i id="progressBar"></i></div>
+      </div>
+      <button class="level-chip" id="levelChip" data-open="achievements" title="Nível e conquistas">
+        <span class="lvl" id="levelNum">1</span>
+        <span class="lvl-info"><small id="levelTitle">Aprendiz</small><span class="bar xp"><i id="xpBar"></i></span></span>
+      </button>
+      <div class="coins" title="Moedas — use em dicas"><span>🪙</span><b id="coinLabel">0</b></div>
+    </div>
+    <nav class="menu" id="menu">
+      <button data-open="hint" class="accent"><span>💡</span><em>Dica</em><sup id="freeHintBadge"></sup></button>
+      <button data-open="missions"><span>🎯</span><em>Missões</em></button>
+      <button data-open="encyclopedia"><span>📖</span><em>Enciclopédia</em></button>
+      <button data-open="recipes"><span>📜</span><em>Receitas</em></button>
+      <button data-open="achievements"><span>🏆</span><em>Conquistas</em></button>
+      <button data-open="stats"><span>📊</span><em>Estatísticas</em></button>
+      <button data-open="challenge"><span>⏱️</span><em>Desafios</em><sup id="dailyBadge"></sup></button>
+      <button data-open="settings"><span>⚙️</span><em>Ajustes</em></button>
+    </nav>
+    <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">☰</button>
+  </header>
+
+  <main class="stage">
+    <section class="board-wrap" aria-label="Área de criação">
+      <canvas id="fx" aria-hidden="true"></canvas>
+      <div class="board" id="board">
+        <div class="board-empty" id="boardEmpty">
+          <div class="rune">✦</div>
+          <p>Arraste elementos para cá<br>e solte um sobre o outro para combiná-los.</p>
+          <small>Ou toque em dois elementos do inventário.</small>
+        </div>
+      </div>
+      <div class="mission-tracker" id="missionTracker"></div>
+      <div class="challenge-hud hidden" id="challengeHud"></div>
+      <div class="board-tools">
+        <button id="btnClear" title="Limpar a área de criação">🧹 <span>Limpar</span></button>
+        <button id="btnArrange" title="Organizar os cartões">🗂️ <span>Organizar</span></button>
+        <button id="btnBase" title="Colocar os 4 elementos fundamentais">✦ <span>Fundamentais</span></button>
+      </div>
+      <div class="history-strip" id="historyStrip" aria-label="Combinações recentes"></div>
+      <div class="discover-banner" id="discoverBanner"></div>
+    </section>
+
+    <aside class="inventory" id="inventory" aria-label="Inventário">
+      <div class="inv-head">
+        <div class="inv-title"><h2>Inventário</h2><span id="invCount"></span></div>
+        <div class="inv-search">
+          <input id="search" type="search" placeholder="Pesquisar elemento..." autocomplete="off" aria-label="Pesquisar elemento">
+          <select id="sort" aria-label="Ordenação">
+            <option value="date">Recentes</option>
+            <option value="alpha">A–Z</option>
+            <option value="rarity">Raridade</option>
+            <option value="cat">Categoria</option>
+          </select>
+          <button id="viewToggle" class="icon-btn" title="Alternar grade/lista" aria-label="Alternar grade ou lista">▦</button>
+        </div>
+        <div class="chips" id="catChips" role="tablist" aria-label="Categorias"></div>
+        <div class="selection-bar hidden" id="selectionBar"></div>
+      </div>
+      <div class="inv-grid" id="invGrid"></div>
+    </aside>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="modal-layer hidden" id="modalLayer"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+  <div class="overlay hidden" id="overlay"></div>
+  <div class="tutorial hidden" id="tutorial"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</div>
+<noscript>O Elemental God precisa de JavaScript ativado para funcionar.</noscript>
+
+<script src="js/data/categories.js"></script>
+<script src="js/data/era1.js"></script>
+<script src="js/data/era2.js"></script>
+<script src="js/data/era3.js"></script>
+<script src="js/data/era4.js"></script>
+<script src="js/data/era5.js"></script>
+<script src="js/data/era6.js"></script>
+<script src="js/data/era7.js"></script>
+<script src="js/data/era8.js"></script>
+<script src="js/data/extras.js"></script>
+<script src="js/core/db.js"></script>
+<script src="js/core/engine.js"></script>
+<script src="js/core/progression.js"></script>
+<script src="js/core/achievements.js"></script>
+<script src="js/core/missions.js"></script>
+<script src="js/core/hints.js"></script>
+<script src="js/core/challenges.js"></script>
+<script src="js/core/save.js"></script>
+<script src="js/ui/util.js"></script>
+<script src="js/ui/audio.js"></script>
+<script src="js/ui/fx.js"></script>
+<script src="js/ui/board.js"></script>
+<script src="js/ui/inventory.js"></script>
+<script src="js/ui/panels.js"></script>
+<script src="js/ui/app.js"></script>
+</body>
+</html>

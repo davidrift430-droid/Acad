@@ -1,0 +1,11 @@
+{
+  "name": "Elemental God",
+  "short_name": "Elemental God",
+  "description": "Combine elementos e descubra mais de mil maravilhas.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0a1f",
+  "theme_color": "#0b0a1f",
+  "lang": "pt-BR",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
