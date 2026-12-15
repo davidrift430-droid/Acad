@@ -14,14 +14,13 @@ Combine os 4 elementos fundamentais (Água, Fogo, Terra, Ar) e reconstrua o univ
   ```
 - No celular, sirva pela rede local ou hospede a pasta em qualquer servidor estático; use "Adicionar à tela inicial" para instalar.
 
-### Controles
-| Ação | Computador | Celular/tablet |
-|---|---|---|
-| Combinar | arraste um elemento sobre outro (área ou inventário) | toque em um elemento e depois em outro |
-| Levar à área | arraste do inventário ou duplo clique | toque e segure, depois arraste |
-| Abrir enciclopédia | botão ⓘ, duplo clique ou botão direito no cartão | botão ⓘ ou toque duplo no cartão |
-| Remover da área | arraste o cartão de volta ao inventário | idem |
-| Atalhos | `/` pesquisa · `h` dica | — |
+### Como jogar
+- A mesa começa com **Água, Fogo, Terra e Ar**. **Arraste um elemento sobre outro** para combiná-los.
+- **Toque** num elemento da gaveta (embaixo, no celular; à direita, no computador) para trazê-lo à mesa, ou **arraste-o direto** sobre uma peça.
+  No celular, deslize para os lados para rolar a gaveta e puxe o elemento para cima para arrastá-lo.
+- Também dá para tocar em duas peças da mesa, uma depois da outra.
+- **Segure** (ou clique com o botão direito) para ver o elemento na enciclopédia. Arraste uma peça de volta para a gaveta para tirá-la da mesa; 🧹 limpa tudo.
+- Os botões redondos da gaveta são os **grupos** (só aparecem os que você já tem); 🔍 pesquisa. 💡 dá dicas; ☰ abre missões, enciclopédia, receitas, conquistas, desafios, estatísticas e ajustes.
 
 ## Recursos
 
@@ -55,7 +54,7 @@ cd alquimia
 node tests/run-tests.js        # 35 testes do núcleo: integridade do banco, receitas, eras, conquistas, dicas, salvar/restaurar…
 node tests/dbcheck.js          # estatísticas do banco (contagens por era, categoria e raridade)
 python3 -m http.server 8765 &  # depois:
-node tests/ui-test.js http://localhost:8765/index.html [pasta-de-capturas]   # 50 testes de interface (Playwright)
+node tests/ui-test.js http://localhost:8765/index.html [pasta-de-capturas]   # 38 testes de interface (Playwright, inclusive toque real)
 ```
 
 O teste de integridade garante: nenhum elemento inalcançável, nenhum ingrediente inexistente, nenhuma receita duplicada, nenhum ciclo que impeça a descoberta e que todas as categorias e eras existem. `ui-test.js` precisa do pacote `playwright` com Chromium.

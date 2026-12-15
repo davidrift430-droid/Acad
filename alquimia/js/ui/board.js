@@ -1,187 +1,212 @@
-/* Área de criação: cartões livres, arrastar/soltar, aproximação, fusão e combinação por clique. */
+/* Mesa de alquimia: peças livres, arrastar e soltar uma sobre a outra para combinar. */
 (function (EG) {
   'use strict';
-  var UI = EG.UI, board, wrap, game, cards = [], uid = 0, selected = null, MAX = 40;
+  var UI = EG.UI, game, board, table, pieces = [], uid = 0, selected = null, ghost = null, MAX = 30, KEY = 'eg-board-v1';
   var FAILS = [
-    '{a} e {b} se encararam... e nada aconteceu.',
-    '{a} + {b}? O universo ainda não está pronto para isso.',
-    '{b} não parece se dar muito bem com {a}.',
-    'Faísca de curiosidade, mas nenhuma reação.',
-    '{a} tentou puxar conversa, mas {b} ignorou.',
-    'Talvez falte um ingrediente intermediário...',
-    'Os antigos alquimistas também tentaram essa. Sem sucesso.',
-    'Uma nuvem de fumaça engraçada... e só.',
-    '{a} e {b} decidiram continuar apenas amigos.'
+    'Nada aconteceu...', '{a} e {b} não reagiram.', 'Hmm, não combinam.', 'Só um pouco de fumaça...',
+    '{a} ignorou {b}.', 'O universo não está pronto para isso.', 'Talvez falte um ingrediente.', 'Continuam apenas amigos.'
   ];
 
-  function cardSize() { var c = cards[0] && cards[0].el; return c ? { w: c.offsetWidth, h: c.offsetHeight } : { w: 84, h: 98 }; }
-  function bounds() { return { w: board.clientWidth, h: board.clientHeight }; }
+  function rect() { return board.getBoundingClientRect(); }
+  function local(cx, cy) { var r = rect(); return { x: cx - r.left, y: cy - r.top }; }
+  function orbSize() { return parseFloat(getComputedStyle(board).getPropertyValue('--orb')) || 64; }
+  function clampPos(x, y) {
+    var r = rect(), o = orbSize(), w = o * 0.75;
+    return { x: UI.clamp(x, w, Math.max(w, r.width - w)), y: UI.clamp(y, o / 2 + 6, Math.max(o / 2 + 6, r.height - o / 2 - 30)) };
+  }
+  function setPos(p, x, y) { var c = clampPos(x, y); p.x = c.x; p.y = c.y; p.el.style.left = c.x + 'px'; p.el.style.top = c.y + 'px'; }
 
-  function makeCard(id, x, y, opts) {
-    opts = opts || {};
-    var e = game.db.el[id], el = document.createElement('div');
-    el.className = 'card' + (e.rarityIndex === 4 ? ' legend' : '') + (opts.pop ? ' pop' : '');
-    el.style.setProperty('--c', UI.color(game.db, e));
-    el.innerHTML = '<span class="em">' + e.emoji + '</span><span class="nm">' + UI.esc(e.name) + '</span><button class="x" title="Remover" aria-label="Remover">✕</button>';
-    el.title = e.name;
-    var c = { uid: ++uid, id: id, el: el, x: 0, y: 0 };
-    board.appendChild(el); cards.push(c);
-    place(c, x, y);
-    bind(c);
-    if (cards.length > MAX) remove(cards[0]);
-    UI.$('boardEmpty').classList.add('hidden');
-    return c;
+  function makePiece(id, x, y, anim) {
+    var el = UI.orbNode(game.db, game.db.el[id], 'piece' + (anim === 'pop' ? ' pop' : ''));
+    var p = { uid: ++uid, id: id, el: el, x: 0, y: 0 };
+    board.appendChild(el); pieces.push(p); setPos(p, x, y); bind(p);
+    if (pieces.length > MAX) remove(pieces[0], true);
+    emptyState(); persist();
+    return p;
   }
-  function place(c, x, y) {
-    var b = bounds(), s = { w: c.el.offsetWidth || 84, h: c.el.offsetHeight || 98 };
-    c.x = UI.clamp(x, 4, Math.max(4, b.w - s.w - 4)); c.y = UI.clamp(y, 4, Math.max(4, b.h - s.h - 50));
-    c.el.style.left = c.x + 'px'; c.el.style.top = c.y + 'px';
+  function remove(p, animated) {
+    pieces = pieces.filter(function (k) { return k !== p; });
+    if (selected === p) selected = null;
+    if (animated) { p.el.classList.add('out'); setTimeout(function () { p.el.remove(); }, 260); } else p.el.remove();
+    emptyState(); persist();
   }
-  function remove(c) {
-    cards = cards.filter(function (k) { return k !== c; });
-    if (selected === c) selected = null;
-    c.el.remove();
-    if (!cards.length) UI.$('boardEmpty').classList.remove('hidden');
+  function emptyState() { UI.$('boardEmpty').classList.toggle('hidden', pieces.length > 0); }
+  function persist() {
+    try {
+      var r = rect(); if (!r.width) return;
+      localStorage.setItem(KEY, JSON.stringify(pieces.map(function (p) { return [p.id, +(p.x / r.width).toFixed(3), +(p.y / r.height).toFixed(3)]; })));
+    } catch (e) { /* armazenamento indisponível */ }
   }
-  function center(c) { return { x: c.x + c.el.offsetWidth / 2, y: c.y + c.el.offsetHeight / 2 }; }
-  /** Cartão mais próximo de um ponto (coordenadas da área), dentro do raio de aproximação. */
-  function nearest(x, y, except) {
-    var best = null, bd = 70;
-    cards.forEach(function (c) {
-      if (c === except) return;
-      var p = center(c), d = Math.hypot(p.x - x, p.y - y);
-      if (d < bd) { bd = d; best = c; }
+
+  /** Peça mais próxima de um ponto da tela, dentro do raio de fusão. */
+  function targetAt(cx, cy, except) {
+    var l = local(cx, cy), best = null, bd = orbSize() * 0.85;
+    pieces.forEach(function (p) {
+      if (p === except) return;
+      var d = Math.hypot(p.x - l.x, p.y - l.y);
+      if (d < bd) { bd = d; best = p; }
     });
     return best;
   }
-  function toLocal(clientX, clientY) { var r = board.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; }
+  var lit = null;
+  function highlight(p) { if (lit === p) return; if (lit) lit.el.classList.remove('near'); lit = p; if (p) p.el.classList.add('near'); }
+  function over(el, cx, cy) { var r = el.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; }
 
-  function bind(c) {
-    var el = c.el, start = null, moved = false, near = null, lastTap = 0;
-    el.querySelector('.x').addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
-    el.querySelector('.x').addEventListener('click', function (ev) { ev.stopPropagation(); remove(c); });
+  /** Lugar livre perto do centro da mesa. */
+  function freeSpot() {
+    var r = rect(), o = orbSize(), cx = r.width / 2, cy = r.height * 0.46, step = o * 1.45;
+    for (var ring = 0; ring < 8; ring++) {
+      var n = ring === 0 ? 1 : ring * 6;
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * Math.PI * 2 + ring * 0.5, x = cx + Math.cos(a) * ring * step, y = cy + Math.sin(a) * ring * step * 0.8;
+        var c = clampPos(x, y);
+        if (Math.abs(c.x - x) > 2 || Math.abs(c.y - y) > 2) continue;
+        if (pieces.every(function (p) { return Math.hypot(p.x - x, p.y - y) > step * 0.9; })) return { x: x, y: y };
+      }
+    }
+    return { x: cx + (Math.random() - .5) * 80, y: cy + (Math.random() - .5) * 60 };
+  }
+
+  function floatMsg(x, y, text, good) {
+    var m = document.createElement('div');
+    m.className = 'float-msg' + (good ? ' good' : '');
+    m.textContent = text; m.style.left = UI.clamp(x, 120, Math.max(120, rect().width - 120)) + 'px'; m.style.top = Math.max(44, y - orbSize() / 2 - 8) + 'px';
+    table.appendChild(m); setTimeout(function () { m.remove(); }, 1900);
+  }
+
+  /* ---------- Gestos sobre as peças da mesa ---------- */
+  function bind(p) {
+    var el = p.el, st = null, moved = false, press = 0;
     el.addEventListener('pointerdown', function (ev) {
       if (ev.button > 0) return;
       ev.preventDefault(); el.setPointerCapture(ev.pointerId);
-      start = { px: ev.clientX, py: ev.clientY, x: c.x, y: c.y }; moved = false;
+      st = { cx: ev.clientX, cy: ev.clientY, x: p.x, y: p.y }; moved = false; game.markSeen(p.id);
+      press = setTimeout(function () { if (st && !moved) { st = null; EG.Panels.open('encyclopedia', { id: p.id }); } }, 520);
     });
     el.addEventListener('pointermove', function (ev) {
-      if (!start) return;
-      var dx = ev.clientX - start.px, dy = ev.clientY - start.py;
+      if (!st) return;
+      var dx = ev.clientX - st.cx, dy = ev.clientY - st.cy;
       if (!moved && Math.hypot(dx, dy) < 6) return;
-      if (!moved) { moved = true; el.classList.add('dragging'); EG.Audio.play('pick'); }
-      place(c, start.x + dx, start.y + dy);
-      var p = center(c), n = nearest(p.x, p.y, c);
-      if (n !== near) { if (near) near.el.classList.remove('near'); near = n; if (near) near.el.classList.add('near'); }
+      if (!moved) { moved = true; clearTimeout(press); el.classList.add('dragging'); setSelected(null); EG.Audio.play('pick'); }
+      setPos(p, st.x + dx, st.y + dy);
+      highlight(targetAt(ev.clientX, ev.clientY, p));
     });
-    function end(ev) {
-      if (!start) return;
-      start = null; el.classList.remove('dragging');
-      if (near) near.el.classList.remove('near');
+    el.addEventListener('pointerup', function (ev) {
+      clearTimeout(press);
+      if (!st) return;
+      st = null; el.classList.remove('dragging');
+      var t = lit; highlight(null);
       if (moved) {
-        // Soltou sobre o inventário: remove o cartão
-        var inv = UI.$('inventory').getBoundingClientRect();
-        if (ev.clientX >= inv.left && ev.clientX <= inv.right && ev.clientY >= inv.top && ev.clientY <= inv.bottom) { remove(c); near = null; return; }
-        if (near) { var t = near; near = null; Board.combineCards(c, t); }
-        else EG.Audio.play('drop');
+        if (over(UI.$('drawer'), ev.clientX, ev.clientY)) { remove(p, true); return; }
+        if (t) Board.combine(p.id, t.id, { a: p, b: t });
+        else { EG.Audio.play('drop'); persist(); }
         return;
       }
-      // Toque: duplo toque abre a enciclopédia; toque simples seleciona para combinar
-      var now = Date.now();
-      if (now - lastTap < 320) { EG.Panels.open('encyclopedia', { id: c.id }); lastTap = 0; return; }
-      lastTap = now;
-      if (selected && selected !== c) { var s = selected; setSelected(null); Board.combineCards(s, c); }
-      else setSelected(selected === c ? null : c);
-    }
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', function () { start = null; el.classList.remove('dragging'); if (near) near.el.classList.remove('near'); near = null; });
-    el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); EG.Panels.open('encyclopedia', { id: c.id }); });
+      // Toque: seleciona; tocar em outra peça combina as duas
+      if (selected && selected !== p) { var s = selected; setSelected(null); Board.combine(s.id, p.id, { a: s, b: p }); }
+      else setSelected(selected === p ? null : p);
+    });
+    el.addEventListener('pointercancel', function () { clearTimeout(press); st = null; el.classList.remove('dragging'); highlight(null); });
+    el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); EG.Panels.open('encyclopedia', { id: p.id }); });
   }
-  function setSelected(c) {
+  function setSelected(p) {
     if (selected) selected.el.classList.remove('selected');
-    selected = c; if (c) { c.el.classList.add('selected'); EG.Audio.play('select'); }
+    selected = p; if (p) { p.el.classList.add('selected'); EG.Audio.play('select'); }
   }
 
   var Board = EG.Board = {
     init: function (g) {
-      game = g; board = UI.$('board'); wrap = board.parentElement;
+      game = g; board = UI.$('board'); table = UI.$('table');
       board.addEventListener('pointerdown', function (ev) { if (ev.target === board) setSelected(null); });
-      window.addEventListener('resize', function () { cards.forEach(function (c) { place(c, c.x, c.y); }); });
-      UI.$('btnClear').addEventListener('click', function () { Board.clear(); });
-      UI.$('btnArrange').addEventListener('click', function () { Board.arrange(); });
-      UI.$('btnBase').addEventListener('click', function () { EG.STARTING.forEach(function (id, i) { Board.add(id, null, null, i); }); });
+      UI.$('btnClear').addEventListener('click', function () { Board.clear(true); });
+      var saved = null, r = rect();
+      try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
+      if (saved && saved.length) saved.forEach(function (s) { if (game.has(s[0])) makePiece(s[0], s[1] * r.width, s[2] * r.height); });
+      if (!pieces.length) Board.placeBase();
+      var lastW = r.width, lastH = r.height;
+      window.addEventListener('resize', function () {
+        var n = rect(); if (!n.width || !lastW) return;
+        pieces.forEach(function (p) { setPos(p, p.x * n.width / lastW, p.y * n.height / lastH); });
+        lastW = n.width; lastH = n.height; persist();
+      });
     },
-    cards: function () { return cards; },
-    /** Adiciona um elemento à área (posição opcional em coordenadas de tela). */
-    add: function (id, clientX, clientY, slot) {
-      var p, b = bounds(), s = cardSize();
-      if (clientX != null) { p = toLocal(clientX, clientY); p.x -= s.w / 2; p.y -= s.h / 2; }
-      else {
-        var i = slot != null ? slot : cards.length;
-        p = { x: b.w / 2 - s.w * 2.4 + (i % 4) * (s.w * 1.25) + (Math.random() * 16 - 8), y: b.h * .42 - s.h / 2 + Math.floor(i / 4) * 24 + (Math.random() * 16 - 8) };
+    pieces: function () { return pieces; },
+    /** Os quatro fundamentais, em losango no centro da mesa. */
+    placeBase: function () {
+      var r = rect(), o = orbSize(), cx = r.width / 2, cy = r.height * 0.46, dx = Math.min(r.width * 0.28, o * 2), dy = Math.min(r.height * 0.26, o * 1.5);
+      [[0, -dy], [-dx, 0], [dx, 0], [0, dy]].forEach(function (d, i) { makePiece(EG.STARTING[i], cx + d[0], cy + d[1], 'pop'); });
+    },
+    /** Coloca um elemento na mesa (posição de tela opcional; `from` anima a partir de um retângulo). */
+    add: function (id, cx, cy, slot, from) {
+      var pos = cx != null ? local(cx, cy) : freeSpot();
+      var p = makePiece(id, pos.x, pos.y, from ? null : 'pop');
+      if (from && p.el.animate) {
+        var r = rect(), fx = from.left + from.width / 2 - r.left - p.x, fy = from.top + from.height / 2 - r.top - p.y;
+        p.el.animate([{ transform: 'translate(' + fx + 'px,' + fy + 'px) scale(.8)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1.1)' });
       }
-      var c = makeCard(id, p.x, p.y, { pop: true });
       EG.Audio.play('drop');
       game.emit('board-add', { id: id });
-      return c;
+      return p;
     },
-    /** Cartão (se houver) sob um ponto da tela, para soltar itens do inventário. */
-    cardAt: function (clientX, clientY) { var p = toLocal(clientX, clientY); return nearest(p.x, p.y, null); },
-    isOver: function (clientX, clientY) { var r = board.getBoundingClientRect(); return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom; },
-    highlightAt: function (clientX, clientY) {
-      var t = Board.isOver(clientX, clientY) ? Board.cardAt(clientX, clientY) : null;
-      cards.forEach(function (c) { c.el.classList.toggle('near', c === t); });
-      board.classList.toggle('drop-target', Board.isOver(clientX, clientY));
+    /* --- Arrastar a partir da gaveta (fantasma que segue o dedo) --- */
+    ghostStart: function (id, cx, cy) {
+      Board.ghostCancel();
+      ghost = UI.orbNode(game.db, game.db.el[id], 'ghost');
+      ghost.style.setProperty('--orb', orbSize() + 'px');
+      document.body.appendChild(ghost); Board.ghostMove(cx, cy); EG.Audio.play('pick');
     },
-    clearHighlight: function () { cards.forEach(function (c) { c.el.classList.remove('near'); }); board.classList.remove('drop-target'); },
-    clear: function () { cards.slice().forEach(remove); },
-    arrange: function () {
-      var b = bounds(), s = cardSize(), cols = Math.max(1, Math.floor((b.w - 10) / (s.w + 12)));
-      cards.forEach(function (c, i) { c.el.style.transition = 'left .35s, top .35s'; place(c, 10 + (i % cols) * (s.w + 12), 60 + Math.floor(i / cols) * (s.h + 12)); setTimeout(function () { c.el.style.transition = ''; }, 400); });
+    ghostMove: function (cx, cy) {
+      if (!ghost) return;
+      ghost.style.left = cx + 'px'; ghost.style.top = cy + 'px';
+      highlight(over(board, cx, cy) ? targetAt(cx, cy, null) : null);
     },
-    combineCards: function (a, b) {
-      var at = center(b);
-      Board.combineIds(a.id, b.id, { a: a, b: b, at: at });
+    ghostEnd: function (cx, cy) {
+      if (!ghost) return false;
+      var id = ghost.dataset.id, t = lit; ghost.remove(); ghost = null; highlight(null);
+      if (!over(board, cx, cy)) return false;
+      if (t) { var l = local(cx, cy), p = makePiece(id, l.x, l.y); Board.combine(id, t.id, { a: p, b: t }); }
+      else Board.add(id, cx, cy);
+      return true;
     },
-    /** Combina dois elementos (cartões ou do inventário) e mostra o resultado na área. */
-    combineIds: function (idA, idB, ctx) {
+    ghostCancel: function () { if (ghost) { ghost.remove(); ghost = null; } highlight(null); },
+    clear: function (animated) { pieces.slice().forEach(function (p) { remove(p, animated); }); },
+    /** Combina dois elementos; `ctx.a`/`ctx.b` são as peças da mesa envolvidas. */
+    combine: function (idA, idB, ctx) {
       ctx = ctx || {};
       var res;
       try { res = game.combine(idA, idB); }
       catch (err) { UI.toast(UI.esc(err.message), { type: 'warn', icon: '⚠️' }); return null; }
-      var b = bounds(), s = cardSize();
-      var at = ctx.at || { x: b.w / 2, y: b.h * .42 };
+      var A = game.db.el[idA], B = game.db.el[idB], at = ctx.b ? { x: ctx.b.x, y: ctx.b.y } : freeSpot();
       if (res.kind === 'invalid') {
         EG.Audio.play('invalid');
-        [ctx.a, ctx.b].forEach(function (c, i) {
-          if (!c) return;
-          c.el.classList.remove('shake'); void c.el.offsetWidth; c.el.classList.add('shake');
-          if (i === 0) place(c, c.x + (c.x < at.x ? -40 : 40), c.y + 20);
-        });
-        var A = game.db.el[idA], B = game.db.el[idB];
-        UI.toast(UI.pick(FAILS).replace('{a}', UI.label(A)).replace('{b}', UI.label(B)), { icon: '💨' });
+        if (ctx.b) { ctx.b.el.classList.remove('shake'); void ctx.b.el.offsetWidth; ctx.b.el.classList.add('shake'); }
+        if (ctx.a && ctx.b) {
+          var ang = Math.atan2(ctx.a.y - ctx.b.y, ctx.a.x - ctx.b.x) || 0.8, dist = orbSize() * 1.35;
+          ctx.a.el.style.transition = 'left .3s cubic-bezier(.2,.9,.3,1.3), top .3s cubic-bezier(.2,.9,.3,1.3)';
+          setPos(ctx.a, ctx.b.x + Math.cos(ang) * dist, ctx.b.y + Math.sin(ang) * dist);
+          setTimeout(function () { ctx.a.el.style.transition = ''; }, 320); persist();
+        }
+        floatMsg(at.x, at.y, UI.pick(FAILS).replace('{a}', A.name).replace('{b}', B.name));
         return res;
       }
       EG.Audio.play('combine');
-      [ctx.a, ctx.b].forEach(function (c) {
-        if (!c) return;
-        c.el.style.transition = 'all .32s cubic-bezier(.6,0,.8,.4)';
-        c.el.style.left = (at.x - c.el.offsetWidth / 2) + 'px'; c.el.style.top = (at.y - c.el.offsetHeight / 2) + 'px';
-        c.el.classList.add('fuse');
-        setTimeout(function () { remove(c); }, 330);
+      [ctx.a, ctx.b].forEach(function (p) {
+        if (!p) return;
+        pieces = pieces.filter(function (k) { return k !== p; });
+        if (selected === p) selected = null;
+        p.el.style.left = at.x + 'px'; p.el.style.top = at.y + 'px'; p.el.classList.add('fuse');
+        setTimeout(function () { p.el.remove(); }, 290);
       });
       setTimeout(function () {
         var e = game.db.el[res.result];
-        makeCard(res.result, at.x - s.w / 2, at.y - s.h / 2, { pop: true });
+        makePiece(res.result, at.x, at.y, 'pop');
         EG.FX.burst(at.x, at.y, UI.color(game.db, e), res.kind === 'new' ? (res.legendary ? 2.4 : 1.4) : .6);
-        if (res.kind === 'known') {
-          EG.Audio.play('known');
-          UI.toast((res.newRecipe ? 'Nova receita para ' : 'Você já descobriu ') + '<b>' + UI.label(e) + '</b>' + (res.newRecipe ? 'Receita alternativa registrada!' : ''), { icon: '🔁' });
-        }
-      }, ctx.a || ctx.b ? 300 : 0);
+        if (res.kind === 'known') { EG.Audio.play('known'); floatMsg(at.x, at.y, res.newRecipe ? '✨ Nova receita para ' + e.name + '!' : 'Você já tem ' + e.name, !!res.newRecipe); }
+      }, ctx.a || ctx.b ? 270 : 0);
       return res;
     },
-    /** Pulso visual nos cartões de um elemento (usado pelas dicas). */
-    flash: function (id) { cards.forEach(function (c) { if (c.id === id) { c.el.classList.remove('pop'); void c.el.offsetWidth; c.el.classList.add('pop'); } }); }
+    /** Compatibilidade: combinar por ids (desafios, testes). */
+    combineIds: function (a, b) { return Board.combine(a, b, {}); },
+    flash: function (id) { pieces.forEach(function (p) { if (p.id === id) { p.el.classList.remove('pop'); void p.el.offsetWidth; p.el.classList.add('pop'); } }); }
   };
 })(window.EG);

@@ -1,5 +1,5 @@
 /* Service worker: guarda todos os arquivos para o jogo funcionar offline. */
-var CACHE = 'elemental-god-v1';
+var CACHE = 'elemental-god-v2';
 var FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'assets/icon.svg',
   'js/data/categories.js', 'js/data/era1.js', 'js/data/era2.js', 'js/data/era3.js', 'js/data/era4.js', 'js/data/era5.js', 'js/data/era6.js', 'js/data/era7.js', 'js/data/era8.js', 'js/data/extras.js',
   'js/core/db.js', 'js/core/engine.js', 'js/core/progression.js', 'js/core/achievements.js', 'js/core/missions.js', 'js/core/hints.js', 'js/core/challenges.js', 'js/core/save.js',

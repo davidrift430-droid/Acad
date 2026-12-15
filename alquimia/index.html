@@ -13,8 +13,7 @@
 <body>
 <div id="app" class="loading">
   <header class="topbar">
-    <div class="brand" title="Elemental God">
-      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs>
+    <div class="brand" title="Elemental God"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs>
     <radialGradient id="lg-g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3a2a7a"/><stop offset="1" stop-color="#0b0a1f"/></radialGradient>
     <linearGradient id="lg-au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#f5c451"/><stop offset="1" stop-color="#c98a1c"/></linearGradient>
   </defs>
@@ -28,79 +27,62 @@
     <circle cx="32" cy="6" r="2.4" fill="#ff7a3d"/><circle cx="58" cy="32" r="2.4" fill="#9fd8f2"/>
     <circle cx="32" cy="58" r="2.4" fill="#b08a5a"/><circle cx="6" cy="32" r="2.4" fill="#3fa7f0"/>
   </g>
-</svg>
-      <div class="brand-text"><b>ELEMENTAL</b><span>GOD</span></div>
+</svg></div>
+    <div class="progress" title="Elementos descobertos">
+      <div class="pg-top"><b id="countLabel">4</b><span id="totalLabel">/ 1009 elementos</span></div>
+      <div class="bar"><i id="progressBar"></i></div>
     </div>
-    <div class="hud">
-      <button class="era-badge" id="eraBadge" data-open="eras" title="Eras"></button>
-      <div class="progress-chip" title="Elementos descobertos">
-        <div class="pc-top"><span id="countLabel">4 / 1009</span><span id="pctLabel">0%</span></div>
-        <div class="bar"><i id="progressBar"></i></div>
-      </div>
-      <button class="level-chip" id="levelChip" data-open="achievements" title="Nível e conquistas">
-        <span class="lvl" id="levelNum">1</span>
-        <span class="lvl-info"><small id="levelTitle">Aprendiz</small><span class="bar xp"><i id="xpBar"></i></span></span>
-      </button>
-      <div class="coins" title="Moedas — use em dicas"><span>🪙</span><b id="coinLabel">0</b></div>
-    </div>
-    <nav class="menu" id="menu">
-      <button data-open="hint" class="accent"><span>💡</span><em>Dica</em><sup id="freeHintBadge"></sup></button>
-      <button data-open="missions"><span>🎯</span><em>Missões</em></button>
-      <button data-open="encyclopedia"><span>📖</span><em>Enciclopédia</em></button>
-      <button data-open="recipes"><span>📜</span><em>Receitas</em></button>
-      <button data-open="achievements"><span>🏆</span><em>Conquistas</em></button>
-      <button data-open="stats"><span>📊</span><em>Estatísticas</em></button>
-      <button data-open="challenge"><span>⏱️</span><em>Desafios</em><sup id="dailyBadge"></sup></button>
-      <button data-open="settings"><span>⚙️</span><em>Ajustes</em></button>
-    </nav>
-    <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">☰</button>
+    <button class="top-btn" id="hintBtn" data-open="hint" aria-label="Dica">💡<sup id="freeHintBadge"></sup></button>
+    <button class="top-btn" id="menuToggle" aria-label="Menu">☰<sup id="menuBadge"></sup></button>
   </header>
 
   <main class="stage">
-    <section class="board-wrap" aria-label="Área de criação">
+    <section class="table" id="table" aria-label="Mesa de alquimia">
       <canvas id="fx" aria-hidden="true"></canvas>
-      <div class="board" id="board">
-        <div class="board-empty" id="boardEmpty">
-          <div class="rune">✦</div>
-          <p>Arraste elementos para cá<br>e solte um sobre o outro para combiná-los.</p>
-          <small>Ou toque em dois elementos do inventário.</small>
-        </div>
-      </div>
-      <div class="mission-tracker" id="missionTracker"></div>
+      <div class="sigil" aria-hidden="true"></div>
+      <div class="board" id="board"></div>
+      <p class="board-empty" id="boardEmpty">Toque num elemento abaixo para trazê-lo à mesa.<br>Arraste um elemento sobre outro para combiná-los.</p>
       <div class="challenge-hud hidden" id="challengeHud"></div>
-      <div class="board-tools">
-        <button id="btnClear" title="Limpar a área de criação">🧹 <span>Limpar</span></button>
-        <button id="btnArrange" title="Organizar os cartões">🗂️ <span>Organizar</span></button>
-        <button id="btnBase" title="Colocar os 4 elementos fundamentais">✦ <span>Fundamentais</span></button>
-      </div>
-      <div class="history-strip" id="historyStrip" aria-label="Combinações recentes"></div>
-      <div class="discover-banner" id="discoverBanner"></div>
+      <div class="found-card" id="foundCard"></div>
+      <button class="clear-btn" id="btnClear" aria-label="Limpar a mesa" title="Limpar a mesa">🧹</button>
     </section>
 
-    <aside class="inventory" id="inventory" aria-label="Inventário">
-      <div class="inv-head">
-        <div class="inv-title"><h2>Inventário</h2><span id="invCount"></span></div>
-        <div class="inv-search">
-          <input id="search" type="search" placeholder="Pesquisar elemento..." autocomplete="off" aria-label="Pesquisar elemento">
-          <select id="sort" aria-label="Ordenação">
-            <option value="date">Recentes</option>
-            <option value="alpha">A–Z</option>
-            <option value="rarity">Raridade</option>
-            <option value="cat">Categoria</option>
-          </select>
-          <button id="viewToggle" class="icon-btn" title="Alternar grade/lista" aria-label="Alternar grade ou lista">▦</button>
-        </div>
-        <div class="chips" id="catChips" role="tablist" aria-label="Categorias"></div>
-        <div class="selection-bar hidden" id="selectionBar"></div>
+    <aside class="drawer" id="drawer" aria-label="Elementos">
+      <div class="dr-head">
+        <span class="dr-title" id="groupTitle">Todos</span>
+        <button class="dr-search-btn" id="searchToggle" aria-label="Pesquisar">🔍</button>
       </div>
-      <div class="inv-grid" id="invGrid"></div>
+      <div class="dr-search hidden" id="searchRow">
+        <input id="search" type="search" placeholder="Pesquisar elemento..." autocomplete="off" aria-label="Pesquisar elemento">
+        <select id="sort" aria-label="Ordenação">
+          <option value="date">Recentes</option>
+          <option value="alpha">A–Z</option>
+          <option value="rarity">Raridade</option>
+        </select>
+      </div>
+      <div class="groups" id="groups" role="tablist" aria-label="Grupos"></div>
+      <div class="shelf" id="shelf"></div>
     </aside>
   </main>
+
+  <div class="sheet-layer hidden" id="menuLayer">
+    <nav class="sheet" id="menu" aria-label="Menu">
+      <div class="sheet-profile" id="profile"></div>
+      <button data-open="missions"><span>🎯</span>Missões<sup id="missionBadge"></sup></button>
+      <button data-open="encyclopedia"><span>📖</span>Enciclopédia</button>
+      <button data-open="recipes"><span>📜</span>Receitas e histórico</button>
+      <button data-open="achievements"><span>🏆</span>Conquistas</button>
+      <button data-open="challenge"><span>⏱️</span>Desafios<sup id="dailyBadge"></sup></button>
+      <button data-open="eras"><span>🏛️</span>Eras</button>
+      <button data-open="stats"><span>📊</span>Estatísticas</button>
+      <button data-open="settings"><span>⚙️</span>Ajustes</button>
+    </nav>
+  </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div class="modal-layer hidden" id="modalLayer"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
   <div class="overlay hidden" id="overlay"></div>
-  <div class="tutorial hidden" id="tutorial"></div>
+  <div class="coach hidden" id="coach"></div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
 </div>
 <noscript>O Elemental God precisa de JavaScript ativado para funcionar.</noscript>

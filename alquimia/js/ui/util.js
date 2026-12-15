@@ -22,8 +22,17 @@
     t.className = 'toast ' + (opts.type || '');
     t.innerHTML = (opts.icon ? '<span class="ti">' + opts.icon + '</span>' : '') + '<div>' + html + '</div>';
     box.appendChild(t);
-    while (box.children.length > 5) box.removeChild(box.firstChild);
+    while (box.children.length > 2) box.removeChild(box.firstChild);
     setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 400); }, opts.ms || 3200);
+  };
+  /** Medalhão redondo de um elemento + nome, montado sem HTML em texto. */
+  UI.orbNode = function (db, e, cls) {
+    var wrap = document.createElement('div'), orb = document.createElement('div'), em = document.createElement('span'), nm = document.createElement('span');
+    wrap.className = cls; wrap.dataset.id = e.id; wrap.title = e.name;
+    orb.className = 'orb-i' + (e.rarityIndex === 4 ? ' legend' : ''); orb.style.setProperty('--c', db.categories[e.cat].color);
+    em.className = 'em'; em.textContent = e.emoji; nm.className = 'nm'; nm.textContent = e.name;
+    orb.appendChild(em); wrap.appendChild(orb); wrap.appendChild(nm);
+    return wrap;
   };
   UI.pick = function (arr) { return arr[Math.floor(Math.random() * arr.length)]; };
   UI.clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };

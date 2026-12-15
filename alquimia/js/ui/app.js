@@ -1,106 +1,119 @@
-/* Inicialização, HUD, notificações, revelações de descoberta, tutorial e integração dos módulos. */
+/* Inicialização, topo, menu, avisos de descoberta, revelações especiais, tutorial e integração dos módulos. */
 (function (EG) {
   'use strict';
-  var UI = EG.UI, game, revealQueue = [], revealing = false, tutorialStep = -1;
+  var UI = EG.UI, game, revealQueue = [], revealing = false, coachStep = 0, coachTimer = 0;
 
-  /* ---------------- HUD ---------------- */
+  /** Cria um elemento DOM: h('div', {className:'x'}, [filhos ou texto]). */
+  function h(tag, props, kids) {
+    var n = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'style') Object.keys(props.style).forEach(function (s) { n.style.setProperty(s, props.style[s]); });
+      else if (k.indexOf('data-') === 0) n.setAttribute(k, props[k]);
+      else n[k] = props[k];
+    });
+    [].concat(kids == null ? [] : kids).forEach(function (c) { if (c != null) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function orb(e, size) { var o = UI.orbNode(game.db, e, 'x').firstChild; if (size) o.style.setProperty('--orb', size + 'px'); return o; }
+
+  /* ---------------- Topo e menu ---------------- */
   function renderHUD() {
-    var s = game.state, n = game.count(), tot = game.total(), lv = EG.Progression.level(s.xp), era = EG.Progression.currentEra(game);
-    UI.$('countLabel').textContent = n + ' / ' + tot;
-    UI.$('pctLabel').textContent = (n / tot * 100).toFixed(1) + '%';
+    var s = game.state, n = game.count(), tot = game.total(), lv = EG.Progression.level(s.xp);
+    UI.$('countLabel').textContent = n;
+    UI.$('totalLabel').textContent = '/ ' + tot + ' elementos';
     UI.$('progressBar').style.width = (n / tot * 100) + '%';
-    UI.$('eraBadge').innerHTML = 'Era ' + era.n + ' · <b>' + UI.esc(era.name) + '</b>';
-    UI.$('levelNum').textContent = lv.level; UI.$('levelTitle').textContent = lv.title; UI.$('xpBar').style.width = (lv.pct * 100) + '%';
-    UI.$('coinLabel').textContent = s.coins;
     UI.$('freeHintBadge').textContent = s.freeHints > 0 ? s.freeHints : '';
-    var d = s.daily; UI.$('dailyBadge').textContent = d && d.date === EG.today() && !d.done ? '!' : '';
-    renderTracker(); renderHistory();
-  }
-  function renderTracker() {
-    var box = UI.$('missionTracker'), s = game.state;
-    if (s.prefs.freeMode) { box.innerHTML = ''; return; }
-    if (s.prefs.trackerHidden) { box.innerHTML = '<button class="mt-toggle" data-tracker>🎯 Mostrar missões</button>'; return; }
-    box.innerHTML = EG.Missions.active(game).map(function (m) {
-      var p = EG.Missions.progress(game, m);
-      return '<div class="mt" data-open-missions><b>🎯 ' + UI.esc(m.name) + '</b>' + UI.esc(m.desc) + '<div class="bar"><i style="width:' + (p / m.goal * 100) + '%"></i></div></div>';
-    }).join('') + '<button class="mt-toggle" data-tracker>Ocultar</button>';
-  }
-  function renderHistory() {
-    var db = game.db, h = game.state.history.slice(0, 14);
-    UI.$('historyStrip').innerHTML = '<span class="lbl">Recentes</span>' + (h.length ? h.map(function (x) {
-      return '<span class="h ' + x.k + '" data-el="' + (x.r || '') + '" title="' + UI.esc(db.el[x.a].name + ' + ' + db.el[x.b].name + (x.r ? ' = ' + db.el[x.r].name : ' — nada')) + '">' + db.el[x.a].emoji + '+' + db.el[x.b].emoji + '=' + (x.r ? db.el[x.r].emoji : '✖') + '</span>';
-    }).join('') : '<span class="muted" style="font-size:12px">Suas combinações aparecerão aqui.</span>');
+    var dailyOpen = s.daily && s.daily.date === EG.today() && !s.daily.done;
+    UI.$('dailyBadge').textContent = dailyOpen ? '!' : '';
+    UI.$('menuBadge').textContent = dailyOpen ? '!' : '';
+    UI.$('profile').replaceChildren(
+      h('span', { className: 'lvl' }, String(lv.level)),
+      h('div', {}, [h('b', {}, lv.title), h('small', {}, 'Nível ' + lv.level + ' · ' + Math.round(n / tot * 1000) / 10 + '% do universo'), h('div', { className: 'bar' }, h('i', { style: { width: (lv.pct * 100) + '%' } }))]),
+      h('span', { className: 'coins', title: 'Moedas — use em dicas' }, '🪙 ' + s.coins)
+    );
   }
   function renderChallenge() {
     var c = game.state.challenge, hud = UI.$('challengeHud');
     if (!c || game.state.prefs.freeMode) { hud.classList.add('hidden'); return; }
     var e = game.db.el[c.target], left = Math.max(0, c.endsAt - game.now());
     hud.classList.remove('hidden');
-    hud.innerHTML = '<small>⏱️ MODO DESAFIO</small><div class="tg">Crie: ' + (c.known ? UI.label(e) : '❔ ' + UI.esc(game.db.categories[e.cat].name)) + '</div><div class="muted" style="font-size:12px;margin-bottom:6px">“' + UI.esc(e.desc) + '”</div>' +
-      '<div class="bar"><i style="width:' + (left / EG.Challenges.DURATION * 100) + '%"></i></div><small>' + Math.ceil(left / 1000) + ' s · ' + c.attemptsLeft + ' tentativas</small>';
+    hud.replaceChildren(
+      h('div', {}, ['⏱️ Desafio: crie ', h('b', {}, c.known ? e.emoji + ' ' + e.name : '❔ ' + game.db.categories[e.cat].name)]),
+      h('div', { className: 'bar' }, h('i', { style: { width: (left / EG.Challenges.DURATION * 100) + '%' } })),
+      h('small', { className: 'muted' }, Math.ceil(left / 1000) + ' s · ' + c.attemptsLeft + ' tentativas')
+    );
   }
+  function openMenu(open) { UI.$('menuLayer').classList.toggle('hidden', !open); if (open) EG.Audio.play('select'); }
 
-  /* ---------------- Revelações ---------------- */
-  function onDiscover(res) {
-    var e = game.db.el[res.result];
-    var big = e.rarityIndex >= 2 || e.secret;
-    EG.Audio.play(e.rarityIndex === 4 ? 'legend' : e.rarityIndex >= 2 ? 'rare' : 'discover');
-    if (big) queueReveal({ type: 'element', res: res });
-    else banner(res);
-    if (res.freeHint) setTimeout(function () { UI.toast('Você ganhou uma <b>dica grátis</b>!', { icon: '💡' }); }, 600);
-    if (tutorialStep === 2 || tutorialStep === 3) setTimeout(function () { tutorialNext(); }, 900);
+  /* ---------------- Descobertas ---------------- */
+  var cardTimer = 0;
+  function foundCard(res) {
+    var e = game.db.el[res.result], box = UI.$('foundCard');
+    var c = h('div', { className: 'fc', style: { '--c': UI.color(game.db, e) } }, [orb(e, 40), h('div', {}, [h('small', {}, 'Nova descoberta'), h('b', {}, e.name)])]);
+    box.replaceChildren(c);
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(function () { c.classList.add('out'); setTimeout(function () { c.remove(); }, 350); }, 2200);
   }
-  function banner(res) {
-    var e = game.db.el[res.result], box = UI.$('discoverBanner'), d = document.createElement('div');
-    d.className = 'db-item'; d.style.setProperty('--c', UI.color(game.db, e));
-    d.innerHTML = '<span class="em">' + e.emoji + '</span><div><small>Nova descoberta · ' + game.db.rarities[e.rarityIndex].name + '</small><b>' + UI.esc(e.name) + '</b><div class="rw">+' + res.xp + ' XP · +' + res.coins + ' 🪙</div></div>';
-    d.addEventListener('click', function () { EG.Panels.open('encyclopedia', { id: e.id }); });
-    box.prepend(d); while (box.children.length > 3) box.lastChild.remove();
-    setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 400); }, 3200);
+  function onDiscover(res) {
+    var e = game.db.el[res.result], big = e.rarityIndex >= 3 || e.secret;
+    EG.Audio.play(e.rarityIndex === 4 ? 'legend' : e.rarityIndex >= 2 ? 'rare' : 'discover');
+    if (big) queueReveal({ type: 'element', res: res }); else foundCard(res);
+    if (coachStep === 1) setTimeout(function () { coach(2); }, 900);
   }
   function queueReveal(item) { revealQueue.push(item); if (!revealing) nextReveal(); }
   function nextReveal() {
     var ov = UI.$('overlay'), item = revealQueue.shift();
-    if (!item) { revealing = false; ov.classList.add('hidden'); ov.innerHTML = ''; return; }
+    if (!item) { revealing = false; ov.classList.add('hidden'); ov.replaceChildren(); return; }
     revealing = true;
-    var html;
+    var box;
     if (item.type === 'era') {
-      html = '<div class="reveal legendary" style="--c:#8b6cf0"><div class="rays"></div><div class="orb" style="--c:#8b6cf0">🏛️</div><div class="kind">NOVA ERA ALCANÇADA</div><h2>Era ' + item.era.n + ' — ' + UI.esc(item.era.name) + '</h2><p>' + UI.esc(item.era.desc) + '</p><button class="btn primary" data-ok>Continuar</button></div>';
+      box = h('div', { className: 'reveal legendary', style: { '--c': '#8b6cf0' } }, [
+        h('div', { className: 'rays' }), h('div', { className: 'orb-i', style: { '--c': '#8b6cf0' } }, h('span', { className: 'em' }, '🏛️')),
+        h('div', { className: 'kind' }, 'NOVA ERA'), h('h2', {}, item.era.name), h('p', {}, item.era.desc), h('div', { className: 'tap' }, 'Toque para continuar')]);
     } else {
       var res = item.res, e = game.db.el[res.result], ab = res.key.split('+'), A = game.db.el[ab[0]], B = game.db.el[ab[1]], leg = e.rarityIndex === 4;
       var kind = e.secret ? 'SEGREDO REVELADO' : leg ? 'DESCOBERTA LENDÁRIA' : 'DESCOBERTA ' + game.db.rarities[e.rarityIndex].name.toUpperCase();
-      html = '<div class="reveal' + (leg ? ' legendary' : '') + '" style="--c:' + UI.color(game.db, e) + '"><div class="rays"></div><div class="orb" style="--c:' + UI.color(game.db, e) + '">' + e.emoji + '</div><div class="kind">' + kind + '</div><h2>' + UI.esc(e.name) + '</h2>' +
-        '<div class="badges" style="justify-content:center"><span class="badge" style="--c:' + UI.color(game.db, e) + '">' + game.db.categories[e.cat].icon + ' ' + UI.esc(game.db.categories[e.cat].name) + '</span><span class="badge" style="--c:' + game.db.rarities[e.rarityIndex].color + '">' + game.db.rarities[e.rarityIndex].name + '</span></div>' +
-        '<p>' + UI.esc(e.desc) + '</p><div class="rcp">' + UI.label(A) + ' + ' + UI.label(B) + '</div><div class="rw">+' + res.xp + ' XP · +' + res.coins + ' 🪙</div><div class="actions" style="justify-content:center"><button class="btn" data-ency="' + e.id + '">📖 Enciclopédia</button><button class="btn primary" data-ok>Continuar</button></div></div>';
-      if (leg) { var f = document.createElement('div'); f.className = 'flash'; document.body.appendChild(f); setTimeout(function () { f.remove(); }, 800); document.body.classList.add('screen-shake'); setTimeout(function () { document.body.classList.remove('screen-shake'); }, 600); }
+      box = h('div', { className: 'reveal' + (leg ? ' legendary' : ''), style: { '--c': UI.color(game.db, e) } }, [
+        h('div', { className: 'rays' }), orb(e), h('div', { className: 'kind' }, kind), h('h2', {}, e.name), h('p', {}, e.desc),
+        h('div', { className: 'rcp' }, A.emoji + ' ' + A.name + '  +  ' + B.emoji + ' ' + B.name), h('div', { className: 'tap' }, 'Toque para continuar')]);
+      if (leg) { var f = h('div', { className: 'flash' }); document.body.appendChild(f); setTimeout(function () { f.remove(); }, 800); }
     }
-    ov.innerHTML = html; ov.classList.remove('hidden');
+    ov.replaceChildren(box); ov.classList.remove('hidden');
   }
 
-  /* ---------------- Tutorial ---------------- */
-  var STEPS = [
-    null,
-    { t: 'Passo 1 de 3', p: 'Arraste 💧 <b>Água</b> do inventário para a área de criação. <small class="muted">(No celular, toque e segure o elemento por um instante antes de arrastar.)</small>' },
-    { t: 'Passo 2 de 3', p: 'Agora arraste 🔥 <b>Fogo</b> e solte-o <b>sobre</b> a Água na área. Os cartões brilham quando estão perto o suficiente para se fundirem.' },
-    { t: 'Passo 3 de 3', p: 'Você também pode combinar com toques: toque em 🟤 <b>Terra</b> e depois em 💧 <b>Água</b> no inventário.' },
-    { t: 'Pronto!', p: 'Você já sabe o essencial. Use <b>💡 Dicas</b> quando travar, siga as <b>🎯 Missões</b> e explore a <b>📖 Enciclopédia</b>. Mais de mil descobertas esperam por você!' }
-  ];
+  /* ---------------- Tutorial com a mão animada ---------------- */
+  function pieceOf(id) { var p = EG.Board.pieces().filter(function (x) { return x.id === id; })[0]; return p && p.el.querySelector('.orb-i').getBoundingClientRect(); }
+  function coach(step) {
+    var box = UI.$('coach'); clearTimeout(coachTimer); coachStep = step;
+    if (!step) { box.classList.add('hidden'); box.replaceChildren(); return; }
+    var t = UI.$('table').getBoundingClientRect(), kids = [];
+    if (step === 1) {
+      var a = pieceOf('fogo'), b = pieceOf('agua');
+      if (!a || !b) { EG.Board.clear(); EG.Board.placeBase(); a = pieceOf('fogo'); b = pieceOf('agua'); }
+      kids.push(h('div', { className: 'msg', style: { top: (t.top + 12) + 'px' } }, ['Arraste o 🔥 ', h('b', {}, 'Fogo'), ' sobre a 💧 ', h('b', {}, 'Água')]));
+      kids.push(h('div', { className: 'hand', style: { left: (a.left + a.width / 2) + 'px', top: (a.top + a.height / 2) + 'px', '--dx': (b.left - a.left) + 'px', '--dy': (b.top - a.top) + 'px' } }, '👆'));
+    } else if (step === 2) {
+      var first = UI.$('shelf').querySelector('.el .orb-i'), r = first && first.getBoundingClientRect();
+      kids.push(h('div', { className: 'msg', style: { top: (t.bottom - 110) + 'px' } }, ['Muito bem! Toque num elemento aqui embaixo para trazê-lo à mesa — ou arraste-o direto sobre outro.']));
+      if (r) kids.push(h('div', { className: 'ring', style: { left: (r.left + r.width / 2) + 'px', top: (r.top + r.height / 2) + 'px' } }));
+    } else {
+      kids.push(h('div', { className: 'msg', style: { top: (t.top + 12) + 'px' } }, ['Agora é com você! Ficou sem ideias? Toque em 💡.']));
+      coachTimer = setTimeout(function () { endTutorial(); }, 4000);
+    }
+    box.replaceChildren.apply(box, kids); box.classList.remove('hidden');
+  }
+  function endTutorial() { coach(0); if (!game.state.prefs.tutorialDone) { game.state.prefs.tutorialDone = true; game.emit('change'); } }
   function welcome() {
     var ov = UI.$('overlay');
-    ov.innerHTML = '<div class="reveal welcome" style="--c:#f5c451"><div class="rays"></div>' + document.querySelector('.brand .logo').outerHTML + '<h1>ELEMENTAL GOD</h1>' +
-      '<p>No princípio havia apenas <b>Água, Fogo, Terra e Ar</b>. Combine-os para criar vapor, vida, cidades, máquinas, estrelas... e talvez o próprio universo.</p><p class="muted">' + game.total() + ' elementos · 8 eras · segredos escondidos</p>' +
-      '<div class="actions" style="justify-content:center"><button class="btn" data-skip>Pular tutorial</button><button class="btn primary" data-tut>Começar a jornada</button></div></div>';
+    ov.replaceChildren(h('div', { className: 'reveal welcome', style: { '--c': '#f5c451' } }, [
+      h('div', { className: 'rays' }), document.querySelector('.brand .logo').cloneNode(true), h('h1', {}, 'ELEMENTAL GOD'),
+      h('p', {}, 'No princípio havia apenas Água, Fogo, Terra e Ar. Combine-os e crie o universo inteiro.'),
+      h('p', { className: 'muted' }, game.total() + ' elementos para descobrir'),
+      h('button', { className: 'btn primary', 'data-tut': '1' }, 'Começar'),
+      h('div', {}, h('button', { className: 'btn', 'data-skip': '1', style: { 'margin-top': '10px', background: 'none', border: '0', color: '#a39fc9' } }, 'Pular tutorial'))
+    ]));
     ov.classList.remove('hidden'); revealing = true;
   }
-  function tutorialShow() {
-    var box = UI.$('tutorial'), st = STEPS[tutorialStep];
-    if (!st) { box.classList.add('hidden'); return; }
-    box.innerHTML = '<div class="step">' + st.t + '</div><p>' + st.p + '</p><div class="tb">' + (tutorialStep < 4 ? '<button class="btn" data-tskip>Pular</button>' : '<button class="btn primary" data-tdone>Jogar</button>') + '</div>';
-    box.classList.remove('hidden');
-    EG.Inventory.setHint(tutorialStep === 1 ? ['agua'] : tutorialStep === 2 ? ['fogo'] : tutorialStep === 3 ? ['terra', 'agua'] : []);
-  }
-  function tutorialNext() { if (tutorialStep < 0) return; tutorialStep++; if (tutorialStep > 4) return tutorialEnd(); tutorialShow(); }
-  function tutorialEnd() { tutorialStep = -1; UI.$('tutorial').classList.add('hidden'); game.state.prefs.tutorialDone = true; EG.Inventory.setHint([]); game.emit('change'); }
 
   /* ---------------- App ---------------- */
   var App = EG.App = {
@@ -110,60 +123,56 @@
       document.body.classList.toggle('reduce-motion', !!p.reduceMotion);
     },
     applyHint: function () {
-      var h = game.state.hint;
-      if (!h || h.level < 2) return EG.Inventory.setHint([]);
-      var ab = h.pair.split('+'); EG.Inventory.setHint(h.level >= 3 ? ab : [ab[0]]);
+      var hh = game.state.hint;
+      if (!hh || hh.level < 2) return EG.Inventory.setHint([]);
+      var ab = hh.pair.split('+'); EG.Inventory.setHint(hh.level >= 3 ? ab : [ab[0]]);
     },
     refreshAll: function () { App.applyPrefs(); EG.Inventory.render(); renderHUD(); renderChallenge(); },
     exportSave: function () {
-      var name = 'elemental-god-progresso-' + EG.today() + '.json';
-      if (window.AndroidBridge && AndroidBridge.saveFile) { var okA = AndroidBridge.saveFile(name, EG.Save.exportText(game)); UI.toast(okA ? 'Progresso salvo em Downloads: ' + name : 'Não foi possível salvar o arquivo.', { icon: okA ? '⬇️' : '⚠️' }); return; }
-      var txt = EG.Save.exportText(game), blob = new Blob([txt], { type: 'application/json' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'elemental-god-progresso-' + EG.today() + '.json';
+      var name = 'elemental-god-progresso-' + EG.today() + '.json', txt = EG.Save.exportText(game);
+      if (window.AndroidBridge && AndroidBridge.saveFile) { var okA = AndroidBridge.saveFile(name, txt); UI.toast(okA ? 'Progresso salvo em Downloads: ' + UI.esc(name) : 'Não foi possível salvar o arquivo.', { icon: okA ? '⬇️' : '⚠️' }); return; }
+      var blob = new Blob([txt], { type: 'application/json' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
       UI.toast('Progresso exportado.', { icon: '⬇️' });
     },
     resetGame: function () {
       EG.Save.backup(game, 'Antes de reiniciar'); game.reset(); EG.Board.clear(); EG.Save.write(game);
-      App.refreshAll(); UI.toast('Jogo reiniciado. Um backup foi guardado em Ajustes.', { icon: '🗑️' });
+      EG.Board.placeBase(); App.refreshAll(); UI.toast('Jogo reiniciado. Há um backup em Ajustes.', { icon: '🗑️' });
     },
-    startTutorial: function (force) { if (force || !game.state.prefs.tutorialDone) { EG.Board.clear(); tutorialStep = 1; tutorialShow(); } },
+    startTutorial: function () { coach(1); },
     game: function () { return game; }
   };
 
   function bindUI() {
     document.addEventListener('click', function (ev) {
       var o = ev.target.closest('[data-open]');
-      if (o) { UI.$('menu').classList.remove('open'); EG.Panels.open(o.dataset.open); return; }
-      if (ev.target.closest('[data-open-missions]')) return EG.Panels.open('missions');
-      if (ev.target.closest('[data-tracker]')) { game.state.prefs.trackerHidden = !game.state.prefs.trackerHidden; game.emit('change'); return; }
-      var h = ev.target.closest('.history-strip .h'); if (h && h.dataset.el) return EG.Panels.open('encyclopedia', { id: h.dataset.el });
-      if (ev.target.closest('[data-tskip]')) return tutorialEnd();
-      if (ev.target.closest('[data-tdone]')) return tutorialEnd();
+      if (o) { openMenu(false); EG.Panels.open(o.dataset.open); }
     });
-    UI.$('menuToggle').addEventListener('click', function () { UI.$('menu').classList.toggle('open'); });
+    UI.$('menuToggle').addEventListener('click', function () { openMenu(true); });
+    UI.$('menuLayer').addEventListener('click', function (ev) { if (ev.target === UI.$('menuLayer')) openMenu(false); });
     var ov = UI.$('overlay');
     ov.addEventListener('click', function (ev) {
-      if (ev.target.closest('[data-skip]')) { revealing = false; ov.classList.add('hidden'); tutorialEnd(); return; }
-      if (ev.target.closest('[data-tut]')) { revealing = false; ov.classList.add('hidden'); App.startTutorial(true); return; }
-      var en = ev.target.closest('[data-ency]'); if (en) { nextRevealAll(); EG.Panels.open('encyclopedia', { id: en.dataset.ency }); return; }
-      if (ev.target.closest('[data-ok]') || ev.target === ov) nextReveal();
+      if (ev.target.closest('[data-skip]')) { revealing = false; ov.classList.add('hidden'); endTutorial(); return; }
+      if (ev.target.closest('[data-tut]')) { revealing = false; ov.classList.add('hidden'); App.startTutorial(); return; }
+      if (ov.querySelector('.welcome')) return;
+      nextReveal();
     });
-    function nextRevealAll() { revealQueue = []; nextReveal(); }
     UI.$('importFile').addEventListener('change', function (ev) {
-      var f = ev.target.files[0]; if (!f) return;
+      var file = ev.target.files[0]; if (!file) return;
       var r = new FileReader();
       r.onload = function () {
-        try { var n = EG.Save.importText(game, r.result); EG.Board.clear(); App.refreshAll(); EG.Panels.close(); UI.toast('Progresso importado: <b>' + n + '</b> elementos.', { icon: '⬆️' }); }
+        try { var n = EG.Save.importText(game, r.result); EG.Board.clear(); EG.Board.placeBase(); App.refreshAll(); EG.Panels.close(); UI.toast('Progresso importado: <b>' + n + '</b> elementos.', { icon: '⬆️' }); }
         catch (e) { UI.toast(UI.esc(e.message), { type: 'warn', icon: '⚠️', ms: 5000 }); EG.Audio.play('error'); }
         ev.target.value = '';
       };
-      r.readAsText(f);
+      r.readAsText(file);
     });
     window.addEventListener('pointerdown', function unlock() { EG.Audio.unlock(); window.removeEventListener('pointerdown', unlock); });
     document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { openMenu(false); if (EG.Panels.isOpen()) EG.Panels.close(); else if (revealing && !ov.querySelector('.welcome')) nextReveal(); return; }
       if (ev.target.matches('input, textarea, select') || EG.Panels.isOpen()) return;
-      if (ev.key === '/') { ev.preventDefault(); UI.$('search').focus(); }
+      if (ev.key === '/') { ev.preventDefault(); UI.$('searchToggle').click(); }
       if (ev.key.toLowerCase() === 'h') EG.Panels.open('hint');
     });
   }
@@ -172,17 +181,16 @@
     var raf = 0;
     game.on('change', function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; EG.Inventory.render(); renderHUD(); renderChallenge(); }); });
     game.on('discover', onDiscover);
-    game.on('board-add', function (d) { if (tutorialStep === 1 && d.id === 'agua') tutorialNext(); });
-    game.on('achievement', function (a) { EG.Audio.play('achievement'); UI.toast('<b>Conquista desbloqueada!</b>' + UI.esc(a.name) + ' · +' + a.xp + ' XP' + (a.coins ? ' · +' + a.coins + ' 🪙' : ''), { type: 'ach', icon: a.medal, ms: 4200 }); });
-    game.on('mission', function (m) { EG.Audio.play('mission'); UI.toast('<b>Missão concluída!</b>' + UI.esc(m.name) + ' · +' + m.coins + ' 🪙', { type: 'mission', icon: '🎯', ms: 4000 }); });
-    game.on('level', function (l) { UI.toast('<b>Nível ' + l.level + '!</b>' + UI.esc(l.title), { type: 'ach', icon: '⬆️', ms: 4000 }); });
+    game.on('board-add', function () { if (coachStep === 2) coach(3); });
+    game.on('achievement', function (a) { EG.Audio.play('achievement'); UI.toast('<b>' + UI.esc(a.name) + '</b> conquista desbloqueada', { type: 'ach', icon: a.medal, ms: 3000 }); });
+    game.on('mission', function (m) { EG.Audio.play('mission'); UI.toast('<b>' + UI.esc(m.name) + '</b> missão concluída · +' + m.coins + ' 🪙', { type: 'mission', icon: '🎯', ms: 3000 }); });
+    game.on('level', function (l) { UI.toast('<b>Nível ' + l.level + '</b> ' + UI.esc(l.title), { type: 'ach', icon: '⬆️', ms: 3000 }); });
     game.on('era', function (era) { queueReveal({ type: 'era', era: era }); });
-    game.on('coins', function () { var c = document.querySelector('.coins'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); });
-    game.on('daily', function () { EG.Audio.play('achievement'); UI.toast('<b>Descoberta do Dia concluída!</b> +50 🪙 · +80 XP', { type: 'ach', icon: '📅', ms: 4500 }); });
+    game.on('daily', function () { EG.Audio.play('achievement'); UI.toast('<b>Descoberta do Dia</b> concluída · +50 🪙', { type: 'ach', icon: '📅', ms: 3500 }); });
     game.on('challenge', function (ev) {
-      if (ev.type === 'start') UI.toast('<b>Desafio iniciado!</b> Crie o alvo antes que o tempo acabe.', { icon: '⏱️' });
-      if (ev.type === 'win') { EG.Audio.play('achievement'); UI.toast('<b>Desafio vencido!</b> +40 🪙 · +60 XP', { type: 'ach', icon: '🏅' }); }
-      if (ev.type === 'lose') { EG.Audio.play('invalid'); UI.toast('<b>Desafio perdido.</b> ' + UI.esc(ev.why || '') + ' O alvo era ' + UI.label(game.db.el[ev.target]) + '.', { type: 'warn', icon: '⏱️', ms: 5000 }); }
+      if (ev.type === 'start') UI.toast('<b>Desafio iniciado!</b> Crie o alvo antes do tempo acabar.', { icon: '⏱️' });
+      if (ev.type === 'win') { EG.Audio.play('achievement'); UI.toast('<b>Desafio vencido!</b> +40 🪙', { type: 'ach', icon: '🏅' }); }
+      if (ev.type === 'lose') { var t = game.db.el[ev.target]; EG.Audio.play('invalid'); UI.toast('<b>Desafio perdido.</b> O alvo era ' + t.emoji + ' ' + UI.esc(t.name) + '.', { type: 'warn', icon: '⏱️', ms: 4500 }); }
     });
     game.on('hint', function () { App.applyHint(); });
   }
@@ -194,16 +202,15 @@
       game = new EG.Game(db);
       EG.Achievements.init(db);
       EG.Save.load(game).then(function (info) {
+        UI.$('app').classList.remove('loading');
         EG.FX.init(UI.$('fx'));
         EG.Board.init(game); EG.Inventory.init(game); EG.Panels.init(game);
         bindUI(); bindGame(); EG.Save.autosave(game); EG.Save.dailyBackup(game);
         EG.Challenges.daily(game);
         game.checkAchievements(); game.checkMissions();
         App.refreshAll(); EG.Save.write(game);
-        UI.$('app').classList.remove('loading');
-        if (info.recovered) UI.toast('Seu progresso foi recuperado a partir de uma cópia de segurança (' + info.source + ').', { icon: '🛟', ms: 6000 });
+        if (info.recovered) UI.toast('Progresso recuperado de uma cópia de segurança.', { icon: '🛟', ms: 5000 });
         if (!game.state.prefs.tutorialDone) welcome();
-        // Relógio: tempo de jogo e desafio
         var last = Date.now();
         setInterval(function () {
           var now = Date.now();
@@ -215,7 +222,7 @@
       });
     } catch (err) {
       console.error(err);
-      document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;color:#fff">Não foi possível iniciar o jogo: ' + UI.esc(err.message) + '</div>';
+      document.body.textContent = 'Não foi possível iniciar o jogo: ' + err.message;
     }
   }
 
